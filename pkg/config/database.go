@@ -13,6 +13,18 @@ import (
 	"gorm.io/gorm"
 )
 
+var (
+	// ADD DATABASE CONNECTION VARIABLE HERE
+	DBConnOasis      *gorm.DB
+	DBConnRose       *gorm.DB
+	DBConnPayOSphere *gorm.DB
+
+	DBErr error
+
+	RedisClient *redis.Client
+	RedisError  error
+)
+
 func DecryptDBConfig() (*model.Database, error) {
 	// CREDENTIALS
 	host, encErr := encryption.Decrypt(utils.GetEnv("POSTGRES_HOST"), utils.GetEnv("SECRET_KEY"))
@@ -56,14 +68,15 @@ func PostgreSQLConnect() bool {
 	}
 
 	// DATABASE CONNECTION FOR POSphere
+	// PAYOSPHERE DATABASE
 	POSphereConn := fmt.Sprintf("host=%s user=%s password=%s dbname=%s port=%d sslmode=%s timezone=%s",
 		decData.Host, decData.Username, decData.Password,
 		decData.DBName, decData.Port,
 		decData.SSLMode, decData.Timezone)
 
-	model.DBConnPayOSphere, model.DBErr = gorm.Open(postgres.Open(POSphereConn), &gorm.Config{})
-	if model.DBErr != nil {
-		fmt.Printf("Error connecting to database: %s\n", model.DBErr)
+	DBConnPayOSphere, DBErr = gorm.Open(postgres.Open(POSphereConn), &gorm.Config{})
+	if DBErr != nil {
+		fmt.Printf("Error connecting to database: %s\n", DBErr)
 		fmt.Println("DATABASEB CONNECTION STATUS: ☠")
 		return false
 	}
@@ -73,13 +86,13 @@ func PostgreSQLConnect() bool {
 }
 
 func RedisConnect(address, password string) bool {
-	model.RedisClient = redis.NewClient(&redis.Options{
+	RedisClient = redis.NewClient(&redis.Options{
 		Addr:     address,
 		Password: password,
 		DB:       0,
 	})
 
-	ping, err := model.RedisClient.Ping(context.Background()).Result()
+	ping, err := RedisClient.Ping(context.Background()).Result()
 	if err != nil {
 		fmt.Println("Can't ping redis:", err)
 		return false
