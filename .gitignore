@@ -1,0 +1,10 @@
+/envs
+/logs
+/assets
+.gitignore
+go.sum
+go.mod
+.env
+*.idea
+*.DS_Store
+*.sh
