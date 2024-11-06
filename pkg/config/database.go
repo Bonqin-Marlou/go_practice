@@ -4,7 +4,10 @@ import (
 	"context"
 	"fmt"
 	"go_template_v3/pkg/global/model"
+	"log"
+	"os"
 	"strconv"
+	"strings"
 
 	"github.com/FDSAP-Git-Org/hephaestus/encryption"
 	"github.com/FDSAP-Git-Org/hephaestus/utils"
@@ -15,9 +18,7 @@ import (
 
 var (
 	// ADD DATABASE CONNECTION VARIABLE HERE
-	DBConnOasis      *gorm.DB
-	DBConnRose       *gorm.DB
-	DBConnPayOSphere *gorm.DB
+	DBConnList []gorm.DB
 
 	DBErr error
 
@@ -26,36 +27,41 @@ var (
 )
 
 func DecryptDBConfig() (*model.Database, error) {
+	decrypted := model.Database{}
+
 	// CREDENTIALS
-	host, encErr := encryption.Decrypt(utils.GetEnv("POSTGRES_HOST"), utils.GetEnv("SECRET_KEY"))
-	if encErr != nil {
-		return nil, encErr
+	decrypted.Host, DBErr = encryption.Decrypt(utils.GetEnv("POSTGRES_HOST"), utils.GetEnv("SECRET_KEY"))
+	if DBErr != nil {
+		return nil, DBErr
 	}
-	user, encErr := encryption.Decrypt(utils.GetEnv("POSTGRES_USERNAME"), utils.GetEnv("SECRET_KEY"))
-	if encErr != nil {
-		return nil, encErr
+	decrypted.Username, DBErr = encryption.Decrypt(utils.GetEnv("POSTGRES_USERNAME"), utils.GetEnv("SECRET_KEY"))
+	if DBErr != nil {
+		return nil, DBErr
 	}
-	pass, encErr := encryption.Decrypt(utils.GetEnv("POSTGRES_PASSWORD"), utils.GetEnv("SECRET_KEY"))
-	if encErr != nil {
-		return nil, encErr
+	decrypted.Password, DBErr = encryption.Decrypt(utils.GetEnv("POSTGRES_PASSWORD"), utils.GetEnv("SECRET_KEY"))
+	if DBErr != nil {
+		return nil, DBErr
 	}
+	decrypted.Port, DBErr = strconv.Atoi(utils.GetEnv("POSTGRES_PORT"))
+	if DBErr != nil {
+		return nil, DBErr
+	}
+	decrypted.SSLMode = utils.GetEnv("POSTGRES_SSL_MODE")
+	decrypted.Timezone = utils.GetEnv("POSTGRES_TIMEZONE")
+
+	// --------
 	// DATABASE
-	DBName, encErr := encryption.Decrypt(utils.GetEnv("OTTO_PAYOSPHERE"), utils.GetEnv("SECRET_KEY"))
-	if encErr != nil {
-		return nil, encErr
+	// --------
+	for _, dbList := range os.Environ() {
+		if strings.HasPrefix(dbList, "DB_") {
+			dbName := strings.SplitN(dbList, "=", 2)[0]
+			dbN, encErr := encryption.Decrypt(utils.GetEnv(dbName), utils.GetEnv("SECRET_KEY"))
+			if encErr != nil {
+				return nil, encErr
+			}
+			decrypted.DBList = append(decrypted.DBList, dbN)
+		}
 	}
-
-	port, _ := strconv.Atoi(utils.GetEnv("POSTGRES_PORT"))
-	decrypted := model.Database{
-		Host:     host,
-		Username: user,
-		Password: pass,
-		Port:     port,
-		DBName:   DBName,
-		SSLMode:  utils.GetEnv("POSTGRES_SSL_MODE"),
-		Timezone: utils.GetEnv("POSTGRES_TIMEZONE"),
-	}
-
 	return &decrypted, nil
 }
 
@@ -67,21 +73,32 @@ func PostgreSQLConnect() bool {
 		return false
 	}
 
-	// DATABASE CONNECTION FOR POSphere
-	// PAYOSPHERE DATABASE
-	POSphereConn := fmt.Sprintf("host=%s user=%s password=%s dbname=%s port=%d sslmode=%s timezone=%s",
-		decData.Host, decData.Username, decData.Password,
-		decData.DBName, decData.Port,
-		decData.SSLMode, decData.Timezone)
+	for _, decDB := range decData.DBList {
+		var dbConn *gorm.DB
+		dns := fmt.Sprintf("host=%s user=%s password=%s dbname=%s port=%d sslmode=%s timezone=%s",
+			decData.Host, decData.Username, decData.Password,
+			decDB, decData.Port,
+			decData.SSLMode, decData.Timezone)
+		dbConn, DBErr = gorm.Open(postgres.Open(dns))
 
-	DBConnPayOSphere, DBErr = gorm.Open(postgres.Open(POSphereConn), &gorm.Config{})
-	if DBErr != nil {
-		fmt.Printf("Error connecting to database: %s\n", DBErr)
-		fmt.Println("DATABASEB CONNECTION STATUS: ☠")
-		return false
+		// Check the database connection
+		sqlDB, err := dbConn.DB()
+		if err != nil {
+			log.Fatalf("FAILED TO GET THE DATABASE INSTANCE: %v", err)
+		}
+
+		err = sqlDB.Ping()
+		if err != nil {
+			log.Fatalf("FAILED TO PING THE DATABASE: %v", err)
+		} else {
+			fmt.Printf("%s CONNECTION STATUS: ✔\n", strings.ToUpper(decDB))
+		}
+
+		DBConnList = append(DBConnList, *dbConn)
+		// DBConnList = append(DBConnList, *dbConn)
 	}
 
-	fmt.Println("DATABASEB CONNECTION STATUS: ✔")
+	fmt.Println("TIMEZONE:", decData.Timezone)
 	return true
 }
 
