@@ -28,6 +28,9 @@ func init() {
 		log.Fatal("Error loading env file:", envErr)
 	}
 
+	fmt.Println("PROJECT: ", utils.GetEnv("PROJECT"))
+	fmt.Println("DESCRIPTION: ", utils.GetEnv("DESCRIPTION"))
+
 	folders := []string{"system"}
 	apilogs.CreateInitialFolder(folders)
 

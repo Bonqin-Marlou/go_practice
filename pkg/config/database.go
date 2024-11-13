@@ -49,9 +49,9 @@ func DecryptDBConfig() (*model.Database, error) {
 	decrypted.SSLMode = utils.GetEnv("POSTGRES_SSL_MODE")
 	decrypted.Timezone = utils.GetEnv("POSTGRES_TIMEZONE")
 
-	// --------
-	// DATABASE
-	// --------
+	// --------------------------
+	// GET ALL DATABASES FROM ENV
+	// --------------------------
 	for _, dbList := range os.Environ() {
 		if strings.HasPrefix(dbList, "DB_") {
 			dbName := strings.SplitN(dbList, "=", 2)[0]
@@ -73,6 +73,9 @@ func PostgreSQLConnect() bool {
 		return false
 	}
 
+	// Connect to the database
+	// Note: In able to use the database, you must use the index of the database in the DBConnList which will start with 0
+	// ex. config.DBConnList[0].Table("table_name").Find(dbResult) --> this will get the first database
 	for _, decDB := range decData.DBList {
 		var dbConn *gorm.DB
 		dns := fmt.Sprintf("host=%s user=%s password=%s dbname=%s port=%d sslmode=%s timezone=%s",
