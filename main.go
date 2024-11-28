@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/tls"
 	"encoding/json"
 	"fmt"
 	"go_template_v3/pkg/config"
@@ -60,14 +61,32 @@ func main() {
 	// Initialize API Endpoints
 	routers.APIRoute(app)
 
+	// TLS Configuration
 	if strings.ToUpper(utils.GetEnv("SSL_MODE")) == "ENABLED" {
 		fmt.Println("SSL_MODE: ENABLED")
 		fmt.Println("CERTIFICATE:", utils.GetEnv("SSL_CERTIFICATE"))
 		fmt.Println("KEY:", utils.GetEnv("SSL_KEY"))
-		log.Fatal(app.Listen(fmt.Sprintf(":%s", utils.GetEnv("PORT"))), fiber.ListenConfig{
-			CertFile:    utils.GetEnv("SSL_CERTIFICATE"),
-			CertKeyFile: utils.GetEnv("SSL_KEY"),
-		})
+
+		// LOAD CERTIFICATE
+		cert, err := tls.LoadX509KeyPair(utils.GetEnv("SSL_CERTIFICATE"), utils.GetEnv("SSL_KEY"))
+		if err != nil {
+			log.Fatal(err)
+		}
+
+		tlsConfig := &tls.Config{
+			Certificates: []tls.Certificate{cert},
+		}
+
+		// START THE SERVER WITH HTTPS
+		tlsPort := fmt.Sprintf(":%s", utils.GetEnv("PORT"))
+		listener, err := tls.Listen("tcp", tlsPort, tlsConfig)
+		if err != nil {
+			log.Fatalf("Failed to create TLS listener: %v", err)
+		}
+
+		if err := app.Listener(listener); err != nil {
+			log.Fatalf("Failed to start server: %v", err)
+		}
 	} else {
 		fmt.Println("SSL_MODE: DISABLED")
 		log.Fatal(app.Listen(fmt.Sprintf(":%s", utils.GetEnv("PORT"))))
