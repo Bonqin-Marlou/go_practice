@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"go_template_v3/pkg/config"
+	myjwt "go_template_v3/pkg/middleware/jwt" // alias to avoid conflict with library
 	"go_template_v3/routers"
 	"log"
+	"strconv"
 	"strings"
 
 	"github.com/FDSAP-Git-Org/hephaestus/apilogs"
@@ -18,13 +20,36 @@ import (
 	"github.com/joho/godotenv"
 )
 
+// jwtSecret and jwtExpiry are loaded in init() from env
+
 func init() {
+	// Load .env file only in dev (silently ignore error)
+	_ = godotenv.Load()
+
+	secret := utils.GetEnv("JWT_SECRET")
+	if secret == "" {
+		log.Fatal("JWT_SECRET not set in environment")
+	}
+
+	expiryHours := utils.GetEnv("JWT_EXPIRY_HOURS")
+	if expiryHours == "" {
+		expiryHours = "24"
+	}
+	h, err := strconv.Atoi(expiryHours)
+	if err != nil {
+		log.Fatal("Invalid JWT_EXPIRY_HOURS value")
+	}
+
+	// Initialize jwt package
+	myjwt.Setup(secret, h)
+
 	// Load environment name
 	env := utils.GetEnv("ENVIRONMENT")
 	loadedEnv := strings.ToLower(env)
 
 	fmt.Println("ENVIRONMENT:", strings.ToUpper(loadedEnv))
-	// Load environment settings
+
+	// Load environment-specific file (will fatal on error)
 	if envErr := godotenv.Load(fmt.Sprintf("./envs/.env-%s", loadedEnv)); envErr != nil {
 		log.Fatal("Error loading env file:", envErr)
 	}
@@ -48,11 +73,11 @@ func main() {
 		JSONDecoder:      json.Unmarshal,
 	})
 
-	// CORS configuration
+	// CORS configuration - each entry should be an element in the slice
 	app.Use(cors.New(cors.Config{
 		AllowOrigins: []string{"*"},
-		AllowMethods: []string{"GET,POST,PUT,DELETE"},
-		AllowHeaders: []string{"Origin, Content-Type, Accept, Authorization"},
+		AllowMethods: []string{"GET", "POST", "PUT", "DELETE"},
+		AllowHeaders: []string{"Origin", "Content-Type", "Accept", "Authorization"},
 	}))
 
 	app.Use(logger.New())
@@ -92,3 +117,5 @@ func main() {
 		log.Fatal(app.Listen(fmt.Sprintf(":%s", utils.GetEnv("PORT"))))
 	}
 }
+
+//go run .

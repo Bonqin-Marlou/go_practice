@@ -19,8 +19,7 @@ import (
 var (
 	// ADD DATABASE CONNECTION VARIABLE HERE
 	DBConnList []gorm.DB
-
-	DBErr error
+	DBErr      error
 
 	RedisClient *redis.Client
 	RedisError  error
